@@ -1,6 +1,6 @@
 # OpenSDR-AI Master Roadmap
 
-**Version:** 0.1 — research baseline  
+**Version:** 0.2 — portable-host research update  
 **Last updated:** 2026-12-16  
 **Status:** Research and requirements definition; no implementation or hardware design is yet validated.
 
@@ -24,10 +24,12 @@ HackRF Pro is the current HackRF platform and must be treated as a primary bench
 
 | Candidate | Published strengths | Important trade-off |
 |---|---|---|
-| HackRF Pro | Broad 100 kHz–6 GHz tuning, existing ecosystem, FPGA and clock/protection improvements | Half-duplex; standard stream remains 8-bit/20 Msps |
+| HackRF Pro | Broad 100 kHz–6 GHz operating range, existing ecosystem, FPGA and clock/protection improvements | Half-duplex; standard stream remains 8-bit/20 Msps; no integrated Linux application host |
 | AD9361-based design | 2×2 transceiver, 70 MHz–6 GHz, up to 56 MHz channel bandwidth | Does not cover the lower HF range without another path; requires a capable FPGA/data interface and careful RF design |
 | ADRV9002-based design | 2×2, 30 MHz–6 GHz, 12 kHz–40 MHz bandwidth, low-power modes and integrated calibration/DPD features | Higher integration and software/board complexity; assess accessibility, cost, supply, and open tooling |
-| LMS7002M-based design | 2×2 operation and up to 120 MHz RF bandwidth | Coverage is 100 kHz–3.8 GHz, so it does not meet a continuous 6 GHz objective |
+| LimeSDR Micro (LMS7002M + NXP LA9310) | 1T2R, full duplex, 30 MHz–3.8 GHz, 100 MHz RF bandwidth; onboard vector processor can offload DSP; compact M.2 module | Not continuous to 6 GHz; host integration, carrier board, power and thermal budget still matter; vendor lists it at US$600 |
+| bladeRF 2.0 micro xA4 (AD9361 + Cyclone V) | 2×2 MIMO, 47 MHz–6 GHz, USB 3.0, programmable FPGA; listed at US$540 | Higher bandwidth and full duplex than HackRF, but needs a separate host for portable Linux UX; board-level power and enclosure remain |
+| KrakenSDR | Five coherent receive channels, 24–1766 MHz, shared clock and Linux software | Specialized receive-only direction-finding platform, not a wideband TX/RX HackRF replacement |
 | Direct RF-sampling RFSoC | Integrated fast converters, processing system, and programmable logic; high potential for onboard DSP | Much higher cost, power, heat, PCB complexity, and development burden; likely a bench/prototype tier rather than a small handheld baseline |
 
 These are research candidates, not selected components. Published specifications are not interchangeable with board-level performance across all frequencies.
@@ -46,6 +48,8 @@ These goals are hypotheses for comparison and must be accepted, revised, or reje
 8. Keep capture, DSP, and analysis available offline. AI features must be optional and must not make core RF functions dependent on cloud services.
 9. Keep the hardware and software modular, inspectable, and documented, with licenses checked before reuse.
 10. Establish a product tier and cost target before committing to a compute-heavy architecture.
+11. Treat the portable experience as a first-class system: compare an integrated low-power application processor against a detachable host module, and measure complete-system battery life, thermal behavior, boot time, and sustained streaming rather than judging the RF board alone.
+12. Keep RF capture and time-critical DSP deterministic. A Linux host may run the UI, storage, GNU Radio/SoapySDR applications, and optional local AI, but it must not be required for safe low-level radio control or reliable capture.
 
 ## 4. AI and analysis concept
 
@@ -94,6 +98,8 @@ The SLM must label uncertain classifications as hypotheses, not facts. Supported
 - Select MCU/SoC/FPGA and host interface based on throughput and power calculations.
 - Define streaming, timestamping, triggering, buffering, firmware update/recovery, and stable host APIs.
 - Build DSP blocks for channelization, filtering, detection, and signal measurements.
+- Compare a separate smartphone-class application processor/compute module with an integrated baseband-plus-host design; include USB 3/PCIe throughput, suspend/resume, battery conversion losses, thermal limits, and Linux driver support.
+- Prototype the portable Linux UI/software stack against an existing SDR before committing to a custom RF PCB; retain familiar SDR APIs where feasible.
 - **Gate 4:** data-path design review and interface contract.
 
 ### Phase 5 — Local AI analysis stack
@@ -142,6 +148,8 @@ Every hardware comparison should record, by frequency band and configuration:
 | AD9361 path | Vendor datasheet states 2×2, 70 MHz–6 GHz, up to 56 MHz bandwidth | Evaluate low-frequency companion path, board support, cost, supply, and performance |
 | ADRV9002 path | Vendor describes 2×2, 30 MHz–6 GHz, 12 kHz–40 MHz, low-power modes | Verify design accessibility, evaluation support, lifecycle, costs, and host interface |
 | LMS7002M path | Vendor states 100 kHz–3.8 GHz and up to 120 MHz RF bandwidth | Candidate only if sub-6 GHz coverage is acceptable or paired with another path |
+| Portable Linux host concept (user-supplied Reddit discussion, r/hackrf) | Thread argues the gap is a portable Linux host/compute carrier for an SDR, with battery draw as a key constraint. This is a product hypothesis, not a validated engineering result. | Add a complete-system trade study: integrated application processor vs detachable host module; prototype software on existing radios before custom hardware |
+| Current portable/embedded comparison | LimeSDR Micro integrates an LA9310 baseband/VSPA but uses an M.2 module; bladeRF xA4 provides 2×2 full-duplex SDR with USB 3; KrakenSDR targets coherent multi-channel direction finding; HackRF Pro remains half-duplex and is compatible with most PortaPacks per vendor Q&A | Compare whole-system portability, host software, power, RF capability and cost; these products are complements/benchmarks, not all direct substitutes |
 | AI RF processing | Recent work demonstrates streaming FPGA CNN modulation classification; RFML surveys flag generalization/robustness limits | Use compact specialist models; evaluate on realistic captures, not only public synthetic sets |
 | SLM interface | Proposed structured-measurement/tool-calling layer; not yet prototyped | Specify tool schema, local model/runtime, evidence citations, and failure handling in Phase 5 |
 
@@ -150,6 +158,7 @@ Every hardware comparison should record, by frequency band and configuration:
 - Project name is currently **OpenSDR-AI**; confirm whether to retain it as the public brand.
 - Public repository is requested; settle license and contribution policy before publishing reusable design/code.
 - Target form factor: handheld, portable with a host, or bench instrument.
+- Portable compute design: integrated Linux-capable application processor, low-power companion host module, or tethered phone/tablet; set a system power/battery target and thermal envelope.
 - Required lower frequency edge and whether coverage must be continuous to 6 GHz.
 - Required channel count and whether simultaneous TX/RX is a must-have.
 - Target instantaneous bandwidth, usable dynamic range, and acceptable power draw.
@@ -180,3 +189,13 @@ The current KiCad-derived bill of materials listing reports **307 populated plac
 A genuine assembled HackRF One reseller listing is around €329 including VAT, though stock status varies. That is a useful price reference, not a guarantee of current availability. Building one clone is therefore a learning/research exercise, not a reliable way to save money. The most likely blockers are sourcing the exact parts and getting fine-pitch RF assembly and calibration right, rather than the bare PCB price.
 
 **Next action before any order:** export the BOM for a chosen exact hardware revision from the KiCad project, match every MPN and footprint, check authorized stock and packaging, generate the board fabrication files, and obtain a live quote with France delivery/VAT. Do not substitute the MAX2837, CPLD, RF switches, or RF filters without checking both electrical performance and firmware compatibility.
+
+## 11. Portable-host research update
+
+**Update date:** 2026-12-16. The user supplied the text of a Reddit thread asking whether newer/better SDRs exist and proposing that the missing product may be a portable Linux host paired with an SDR. The original post is from roughly 2024, so its product comparisons are historical; the architecture idea is retained as a hypothesis for OpenSDR-AI.
+
+Current manufacturer pages change the comparison materially. HackRF Pro is now the direct HackRF successor: 100 kHz–6 GHz, half duplex, USB 2.0, standard 8-bit I/Q at 20 Msps, plus optional 16-bit low-rate and 4-bit up-to-40-Msps modes. The vendor states it supports most PortaPacks. This weakens the claim that there is no newer HackRF, while leaving the Linux-host/software-platform question open. LimeSDR Micro demonstrates an embedded DSP direction with an NXP LA9310/VSPA, but it is a 30 MHz–3.8 GHz, 1T2R M.2 module rather than a finished handheld computer. bladeRF 2.0 micro xA4 is a compact 47 MHz–6 GHz, 2×2, USB 3.0 platform with FPGA processing. KrakenSDR’s five coherent channels and Linux/Pi software target direction finding, but its 24–1766 MHz tuning range and receive-only specialization make it a different category.
+
+**Design implication (inference):** do not merely attach a general-purpose SBC to a radio and assume the result is better. Treat radio, compute host, battery/power conversion, thermal design, storage, controls/display, enclosure and software as one portable system. Compare (a) a detachable low-power host module connected to an SDR over USB 3/PCIe, (b) an integrated application/baseband processor architecture, and (c) a phone/tablet as the host. First prototype the software and workflow on available radios, then use measured energy per captured gigabyte, sustained lossless throughput, battery runtime, temperature, boot/resume time, and total cost to select the hardware direction. Keep the SLM on the host side of an explicit analysis API; it should interpret DSP measurements/captures without being placed in the real-time sample loop.
+
+**Primary references:** [HackRF Pro specifications](https://greatscottgadgets.com/hackrf/pro/), [HackRF Pro Q&A](https://www.greatscottgadgets.com/2025/06-27-hackrf-pro-q-a/), [LimeSDR Micro specifications](https://limemicro.com/sdr/limesdr-micro/), [bladeRF 2.0 micro xA4](https://www.nuand.com/product/bladeRF-xA4/), and [KrakenSDR specifications](https://www.krakenrf.com/product-page/krakensdr). Reddit discussion supplied by the user: [r/hackrf thread](https://www.reddit.com/r/hackrf/s/b8p4KMhsQv).
